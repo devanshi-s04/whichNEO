@@ -17,6 +17,8 @@ sites/L01.toml rather than in this file.
 """
 
 import os
+import shutil
+import sys
 
 import sites
 
@@ -155,19 +157,43 @@ RESET_TOKEN_MAX_AGE_S = 3600
 # from a broken board.
 INVITE_TOKEN_MAX_AGE_S = 86400
 
-# --- ds42 -------------------------------------------------------------------
-# The Bayesian tracklet classifier we run alongside digest2. Lives outside
-# this repository on purpose -- see deploy/DS42.md for the install and
-# ds42.md for what we have found with it.
+# --- pneo (the tracklet classifier) ------------------------------------------
+# The Bayesian classifier we run alongside digest2 (Juric et al.,
+# arXiv:2611.34790; https://github.com/lsst-ssp/pneo). It is a pip dependency
+# now -- see requirements.txt -- so a container carries its own scorer and
+# nothing has to exist on the host. ds42.md records what we have found with it.
 #
-# Off unless the install is actually present, so a clone without it, or a
-# machine that never had it, behaves exactly as before. Scoring is best
-# effort in every sense: a failure is logged and the cycle carries on.
-DS42_ROOT = os.environ.get("WHICHNEO_DS42_ROOT", "/home/devanshi-s04/ds42")
-DS42_SRC = os.path.join(DS42_ROOT, "src")
-DS42_BIN = os.path.join(DS42_ROOT, "venv", "bin", "ds42")
-DS42_MODEL = os.path.join(DS42_ROOT, "data", "digest2.model.csv")
-DS42_OBSCODES = os.path.join(DS42_ROOT, "data", "ObsCodesF.html")
+# Off unless the scorer and the population model are both actually present, so
+# a clone without them, or a machine that never had them, behaves exactly as
+# before. Scoring is best effort in every sense: a failure is logged and the
+# cycle carries on.
+#
+# WHICHNEO_DS42_ROOT still selects a source checkout instead, for running the
+# board against an unreleased scorer; it keeps git-rev provenance (see
+# ds42score.provenance). Without it the installed console script is used and
+# provenance is the version string.
+DS42_ROOT = os.environ.get("WHICHNEO_DS42_ROOT", "")
+if DS42_ROOT:
+    DS42_SRC = os.path.join(DS42_ROOT, "src")
+    _pneo_data = os.path.join(DS42_ROOT, "data")
+    DS42_BIN = os.path.join(DS42_ROOT, "venv", "bin", "pneo")
+    if not os.path.exists(DS42_BIN):
+        # A checkout from before the ds42 -> priora/pneo rename.
+        _legacy = os.path.join(DS42_ROOT, "venv", "bin", "ds42")
+        if os.path.exists(_legacy):
+            DS42_BIN = _legacy
+else:
+    DS42_SRC = ""
+    # The population model is 4 MB and is fetched, not shipped, so it lives in
+    # the mounted data directory rather than in the image.
+    _pneo_data = os.path.join(DATA_DIR, "pneo")
+    DS42_BIN = shutil.which("pneo") or os.path.join(
+        os.path.dirname(sys.executable), "pneo")
+
+DS42_MODEL = os.environ.get(
+    "WHICHNEO_PNEO_MODEL", os.path.join(_pneo_data, "digest2.model.csv"))
+DS42_OBSCODES = os.environ.get(
+    "WHICHNEO_PNEO_OBSCODES", os.path.join(_pneo_data, "ObsCodesF.html"))
 DS42_ENABLED = os.environ.get("WHICHNEO_DS42", "1") not in ("0", "no", "")
 # One subprocess scores every object that needs one, so this bounds the whole
 # batch, not a single object. Measured: 73 objects in 4.8 s including the
