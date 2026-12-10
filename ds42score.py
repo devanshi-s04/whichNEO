@@ -63,14 +63,24 @@ def provenance():
             return ""
 
     src = config.DS42_SRC
+    if src:
+        rev = sh("git", "-C", src, "rev-parse", "HEAD")
+        dirty = bool(sh("git", "-C", src, "status", "--porcelain"))
+    else:
+        # Installed from PyPI: there is no checkout to interrogate, so the
+        # version string is what identifies the scorer. It must never be
+        # empty -- every banked posterior is attributable to a build, and the
+        # 1763 rows scored through 2026-12-03 carry a git rev.
+        rev = sh(config.DS42_BIN, "--version") or "pneo (version unknown)"
+        dirty = False
     try:
         with open(config.DS42_MODEL, "rb") as f:
             model_sha = hashlib.sha256(f.read()).hexdigest()
     except OSError:
         model_sha = ""
     return {
-        "ds42_rev": sh("git", "-C", src, "rev-parse", "HEAD"),
-        "ds42_dirty": bool(sh("git", "-C", src, "status", "--porcelain")),
+        "ds42_rev": rev,
+        "ds42_dirty": dirty,
         "model_sha256": model_sha,
         "config": {"variant": "All", "h_extend_to": 30,
                    "h_interpolation": "none", "grid": "1200x50",
@@ -101,7 +111,7 @@ def score_records(records_by_desig):
         with open(obs_path, "w") as f:
             f.write("\n".join(lines) + "\n")
 
-        cmd = [config.DS42_BIN, "score",
+        cmd = [config.DS42_BIN, "classify",
                "--model", config.DS42_MODEL,
                "--obscodes", config.DS42_OBSCODES,
                "-o", out_path, obs_path]
@@ -152,11 +162,27 @@ def _parse_scores(text):
             "log_lr": _num(d.get("log_lr")),
             "status": d.get("status") or "",
             "n_obs": int(_num(d.get("n_obs")) or 0),
-            "arc_h": _num(d.get("arc_h")),
+            "arc_h": _num(_col(d, "arc_hours", "arc_h")),
             "obscode": d.get("obscode") or "",
-            "vmag": _num(d.get("V")),
+            "vmag": _num(_col(d, "mag_v", "V")),
         }
     return out
+
+
+def _col(d, *names):
+    """The first of these columns that the row actually has.
+
+    pneo renamed two of them when it was released (arc_h -> arc_hours,
+    V -> mag_v). The values are identical; only the headers moved. Reading
+    both spellings means a board can score with either build, and -- the
+    reason this is not just tidiness -- a header we failed to recognise would
+    bank NULL into a column the history page formats with %.2f, which is
+    exactly the 500 that PR #39 shipped and PR #40 had to fix.
+    """
+    for n in names:
+        if n in d:
+            return d[n]
+    return None
 
 
 def _num(s):
