@@ -1,0 +1,19 @@
+# Keep runtime state, secrets and local tooling out of the image.
+data/
+plans/
+.claude/
+.git/
+.github/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.log
+*.db
+*.db-*
+secret_key
+smtp_password
+auth
+*pass*.txt
+.DS_Store
