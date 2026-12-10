@@ -158,7 +158,7 @@ RESET_TOKEN_MAX_AGE_S = 3600
 INVITE_TOKEN_MAX_AGE_S = 86400
 
 # --- pneo (the tracklet classifier) ------------------------------------------
-# The Bayesian classifier we run alongside digest2 (Juric et al.,
+# The Bayesian classifier we run alongside digest2 (Singh et al.,
 # arXiv:2611.34790; https://github.com/lsst-ssp/pneo). It is a pip dependency
 # now -- see requirements.txt -- so a container carries its own scorer and
 # nothing has to exist on the host. ds42.md records what we have found with it.
