@@ -316,3 +316,31 @@ never on a timer, and why the table above is not the recommended answer.
 Our plan file omits the trailing `Map/Offsets` text that appears on the legacy
 planner's ephemeris lines. That string is HTML link text scraped along with the
 row, not data. Everything else lines up column-for-column.
+
+## Deploying (whichneo.juriclab.org)
+
+The public board runs on epyc as its own container, built by CI — no sudo or
+shell access to the server is needed to ship a change.
+
+1. Merge your change to `main` and make sure `python3 selftest.py` passes.
+2. Tag a release and push the tag:
+
+   ```bash
+   git tag v0.2.0          # next version, vMAJOR.MINOR.PATCH
+   git push origin v0.2.0
+   ```
+
+3. The *Publish container image* workflow (Actions tab) builds
+   `ghcr.io/<owner>/whichneo:v0.2.0` and moves `:latest` to it. Only tags
+   deploy; ordinary pushes to `main` do not.
+4. Within about five minutes epyc pulls the new `:latest`, restarts the board,
+   and https://whichneo.juriclab.org serves the new version.
+
+**Rolling back:** check out the last good commit, tag it with a *new* higher
+version (e.g. `git tag v0.2.1 <good-sha>`), and push the tag. Never move or
+re-push an existing tag.
+
+The image holds code only. Runtime state (`data/` — databases, logs,
+`secret_key`, `smtp_password` — and `plans/`) lives on the server and is
+mounted into the container; never commit it, and keep it out of the image
+(see `.dockerignore`).
